@@ -1,0 +1,22 @@
+{
+  "M.Com. (Commerce)": 0,
+  "BHM (Hotel Management)": 1,
+  "12th & Not Pursuing Graduation": 2,
+  "BBA/ BBM/ BBS": 3,
+  "B.Pharm. (Pharmacy)": 4,
+  "Diploma-Engineering": 5,
+  "B.Com. (Commerce)": 6,
+  "BA (Arts)": 7,
+  "BL/LLB": 8,
+  "Diploma-Other Diploma": 9,
+  "B.Sc. (Science)": 10,
+  "Other School/ Graduation": 11,
+  "BE/ B.Tech (Engineering)": 12,
+  "BCA (Computer Application)": 13,
+  "Unknown": 14,
+  "M.Sc. (Science)": 15,
+  "MBA/ PGDM": 16,
+  "MCA/ PGDCA": 17,
+  "MBBS": 18,
+  "ME/ M.Tech./ MS (Engg/ Sciences)": 19
+}
