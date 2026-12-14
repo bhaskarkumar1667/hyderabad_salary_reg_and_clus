@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "fluid": true,
+  "functions": {
+    "app.py": {
+      "maxDuration": 60,
+      "excludeFiles": "{notebooks/**,frontend.py,requirements-local.txt,datasets/archive.zip,datasets/hyderabad-salaried-employees.csv,models/target_encoder.pkl,models/kmeans_model.pkl,models/cluster_scaler.pkl}"
+    }
+  }
+}

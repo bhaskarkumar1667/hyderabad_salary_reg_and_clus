@@ -3,7 +3,7 @@ import os
 import pickle
 import re
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_from_directory
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
@@ -162,6 +162,11 @@ def load_artifacts():
 
 app = Flask(__name__)
 ARTIFACTS = load_artifacts()
+
+
+@app.route("/", methods=["GET"])
+def home():
+    return send_from_directory(os.path.join(BASE_DIR, "public"), "index.html")
 
 
 @app.route("/health", methods=["GET"])
