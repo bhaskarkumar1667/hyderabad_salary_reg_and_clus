@@ -1,11 +1,13 @@
+from collections import Counter
+import csv
 import json
 import os
 import pickle
 import re
+import statistics
 
 from flask import Flask, jsonify, request, send_from_directory
 import numpy as np
-import pandas as pd
 from sklearn.model_selection import train_test_split
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -60,39 +62,59 @@ def load_json(filename):
 
 
 def load_frequency_maps():
-    df = pd.read_csv(CLEANED_DATASET_PATH).drop_duplicates().reset_index(drop=True)
-    train_idx, _ = train_test_split(df.index, test_size=0.2, random_state=42)
-    comp_freq = df.loc[train_idx, "companyName"].value_counts().to_dict()
-    desig_freq = df.loc[train_idx, "designation"].value_counts().to_dict()
-    return comp_freq, desig_freq
+    with open(CLEANED_DATASET_PATH, "r", encoding="utf-8", newline="") as file:
+        rows = list(csv.DictReader(file))
+    train_idx, _ = train_test_split(list(range(len(rows))), test_size=0.2, random_state=42)
+    comp_freq = Counter(rows[i]["companyName"] for i in train_idx)
+    desig_freq = Counter(rows[i]["designation"] for i in train_idx)
+    return dict(comp_freq), dict(desig_freq)
 
 
 def build_cluster_profiles():
-    df = pd.read_csv(CLUSTERED_DATASET_PATH)
-    total_rows = len(df)
+    grouped = {}
+    total_rows = 0
+    with open(CLUSTERED_DATASET_PATH, "r", encoding="utf-8", newline="") as file:
+        for row in csv.DictReader(file):
+            total_rows += 1
+            cid = int(float(row["cluster"]))
+            bucket = grouped.setdefault(
+                cid,
+                {"salaries": [], "exps": [], "quals": [], "duals": [], "desigs": Counter()},
+            )
+            bucket["salaries"].append(float(row["salary"]))
+            bucket["exps"].append(float(row["experiencemonths"]))
+            bucket["quals"].append(float(row["qualificationMas"]))
+            bucket["duals"].append(int(float(row["has_dual_degree"])))
+            desig = row["designation"]
+            if desig != "unknown":
+                bucket["desigs"][desig] += 1
+
     profiles = {}
-    for cluster_id, group in df.groupby("cluster"):
-        cid = int(cluster_id)
-        desig_counts = group[group["designation"] != "unknown"]["designation"].value_counts().head(5)
+    for cid in sorted(grouped.keys()):
+        bucket = grouped[cid]
+        count = len(bucket["salaries"])
         meta = CLUSTER_MEANINGS.get(cid, {"title": f"Cluster {cid}", "does": "", "signifies": ""})
+        avg_exp = sum(bucket["exps"]) / count
         profiles[str(cid)] = {
             "cluster": cid,
             "title": meta["title"],
             "does": meta["does"],
             "signifies": meta["signifies"],
-            "employee_count": int(len(group)),
-            "share_pct": round((len(group) / total_rows) * 100, 2),
-            "avg_salary_lpa": round(float(group["salary"].mean()), 2),
-            "median_salary_lpa": round(float(group["salary"].median()), 2),
-            "min_salary_lpa": round(float(group["salary"].min()), 2),
-            "max_salary_lpa": round(float(group["salary"].max()), 2),
-            "avg_experience_months": round(float(group["experiencemonths"].mean()), 2),
-            "avg_experience_years": round(float(group["experiencemonths"].mean() / 12.0), 2),
-            "min_experience_months": round(float(group["experiencemonths"].min()), 2),
-            "max_experience_months": round(float(group["experiencemonths"].max()), 2),
-            "avg_qualification_rank": round(float(group["qualificationMas"].mean()), 2),
-            "dual_degree_pct": round(float(group["has_dual_degree"].mean() * 100), 2),
-            "top_designations": [{"name": str(k), "count": int(v)} for k, v in desig_counts.items()],
+            "employee_count": count,
+            "share_pct": round((count / total_rows) * 100, 2),
+            "avg_salary_lpa": round(sum(bucket["salaries"]) / count, 2),
+            "median_salary_lpa": round(statistics.median(bucket["salaries"]), 2),
+            "min_salary_lpa": round(min(bucket["salaries"]), 2),
+            "max_salary_lpa": round(max(bucket["salaries"]), 2),
+            "avg_experience_months": round(avg_exp, 2),
+            "avg_experience_years": round(avg_exp / 12.0, 2),
+            "min_experience_months": round(min(bucket["exps"]), 2),
+            "max_experience_months": round(max(bucket["exps"]), 2),
+            "avg_qualification_rank": round(sum(bucket["quals"]) / count, 2),
+            "dual_degree_pct": round((sum(bucket["duals"]) / count) * 100, 2),
+            "top_designations": [
+                {"name": str(k), "count": int(v)} for k, v in bucket["desigs"].most_common(5)
+            ],
         }
     return profiles
 
@@ -137,11 +159,11 @@ def build_feature_matrix(payload, artifacts):
         "desig_freq": int(artifacts["desig_freq"].get(designation, 1)),
     }
 
-    num_df = pd.DataFrame([num_row], columns=NUM_COLS)
-    cat_df = pd.DataFrame([{"companyName": company_name, "designation": designation}], columns=CAT_COLS)
+    num_values = [[float(num_row[col]) for col in NUM_COLS]]
+    cat_values = [[company_name, designation]]
 
-    x_num = artifacts["standard_scaler"].transform(num_df)
-    x_cat = artifacts["ordinal_encoder"].transform(cat_df)
+    x_num = artifacts["standard_scaler"].transform(np.asarray(num_values, dtype=float))
+    x_cat = artifacts["ordinal_encoder"].transform(np.asarray(cat_values, dtype=object))
     return np.hstack([x_num, x_cat])
 
 
